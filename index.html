@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="hi">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>एडमिशन फॉर्म जनरेटर</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- jsPDF + हिंदी फ़ॉन्ट सपोर्ट -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <!-- Noto Sans Devanagari Font for Hindi -->
+    <script src="https://unpkg.com/jspdf-font@latest/dist/NotoSansDevanagari-normal.js"></script>
+
+    <!-- html2canvas & xlsx -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.17.0/xlsx.full.min.js"></script>
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background: #f0fdf4;
+        }
+        
+        .form-card {
+            background: #fff;
+            border-radius: 1.25rem;
+            padding: 2rem;
+            box-shadow: 0 12px 20px -5px rgba(0, 0, 0, .1);
+        }
+        
+        .madarsa-header {
+            background: #16a34a;
+            color: #fff;
+            padding: 2rem;
+            border-radius: 1.25rem 1.25rem 0 0;
+            text-align: center;
+        }
+        
+        .field-box {
+            background: #f9fafb;
+            border: 1px solid #e5e7eb;
+            border-radius: .75rem;
+            padding: .75rem;
+        }
+        
+        .download-button {
+            background: #b91c1c;
+            color: #fff;
+            font-weight: 600;
+            padding: .6rem 1.5rem;
+            border-radius: 9999px;
+        }
+        
+        .download-all-button {
+            background: #16a34a;
+            color: #fff;
+            font-weight: 700;
+            padding: .75rem 1.75rem;
+            border-radius: 9999px;
+        }
+        
+        .print-page {
+            page-break-after: always;
+        }
+        
+        .off-screen {
+            position: absolute;
+            left: -9999px;
+            top: -9999px;
+            width: 900px;
+        }
+    </style>
+</head>
+
+<body class="p-6">
+    <div class="max-w-5xl mx-auto">
+        <header class="text-center mb-8">
+            <h1 class="text-4xl font-extrabold text-gray-800 mb-1">एडमिशन फॉर्म जनरेटर</h1>
+            <p class="text-gray-600">A4 साइज़ का आकर्षक PDF एक क्लिक में डाउनलोड करें</p>
+        </header>
+
+        <!-- Upload -->
+        <div class="form-card mb-6">
+            <h2 class="text-xl font-semibold mb-3 text-gray-700">1️⃣ फ़ाइल अपलोड करें</h2>
+            <input id="excelFile" type="file" accept=".xlsx,.xls,.csv" class="block w-full text-sm text-gray-600
+        file:mr-4 file:py-2 file:px-4 file:rounded-full
+        file:border-0 file:text-sm file:font-semibold
+        file:bg-green-100 file:text-green-700 hover:file:bg-green-200" />
+        </div>
+
+        <!-- Generate -->
+        <div class="form-card mb-6">
+            <h2 class="text-xl font-semibold mb-3 text-gray-700">2️⃣ फॉर्म जनरेट करें</h2>
+            <button id="generateBtn" class="w-full py-3 bg-green-600 hover:bg-green-700 text-white rounded-full font-semibold">
+        फॉर्म जनरेट करें
+      </button>
+        </div>
+
+        <div id="statusMessage" class="hidden text-center mb-4"></div>
+
+        <!-- Download All -->
+        <div id="downloadAllContainer" class="hidden text-center mb-8">
+            <button id="downloadAllBtn" class="download-all-button">सभी फॉर्म एक साथ डाउनलोड करें</button>
+        </div>
+
+        <!-- Forms -->
+        <div id="formsContainer" class="grid grid-cols-1 md:grid-cols-2 gap-6"></div>
+
+        <!-- Off-screen for PDF -->
+        <div id="pdfFormsContainer" class="off-screen"></div>
+    </div>
+
+    <script>
+        const excelFile = document.getElementById('excelFile');
+        const generateBtn = document.getElementById('generateBtn');
+        const formsContainer = document.getElementById('formsContainer');
+        const pdfFormsContainer = document.getElementById('pdfFormsContainer');
+        const statusMessage = document.getElementById('statusMessage');
+        const downloadAllContainer = document.getElementById('downloadAllContainer');
+        const downloadAllBtn = document.getElementById('downloadAllBtn');
+
+        function showMsg(msg, color) {
+            statusMessage.textContent = msg;
+            statusMessage.className = `text-center mb-4 p-2 rounded font-semibold bg-${color}-100 text-${color}-700`;
+        }
+
+        generateBtn.onclick = () => {
+            const file = excelFile.files[0];
+            if (!file) {
+                showMsg('कृपया पहले एक फ़ाइल चुनें', 'red');
+                return;
+            }
+            showMsg('फ़ाइल पढ़ी जा रही है...', 'blue');
+            const reader = new FileReader();
+            reader.onload = e => {
+                const data = new Uint8Array(e.target.result);
+                const wb = XLSX.read(data, {
+                    type: 'array'
+                });
+                const sheet = wb.SheetNames[0];
+                const json = XLSX.utils.sheet_to_json(wb.Sheets[sheet]);
+                if (json.length) {
+                    renderForms(json);
+                    downloadAllContainer.classList.remove('hidden');
+                    showMsg('फॉर्म सफलतापूर्वक तैयार हैं!', 'green');
+                } else {
+                    showMsg('डेटा नहीं मिला', 'red');
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        };
+
+        function getTemplate(st) {
+            return `<div class="print-page">
+        <div class="madarsa-header">
+          <h1 class="text-3xl font-bold">जामिया इरशादुल बनात</h1>
+          <p class="text-lg mt-1">एडमिशन फॉर्म</p>
+        </div>
+        <div class="bg-white p-6 space-y-4">
+          ${field('फॉर्म नंबर',st['Form NO.'])}
+          ${field('कक्षा',st.CLASS)}
+          ${field('छात्र का नाम',st['Student Name (हिंदी / English)'])}
+          ${field('आधार',st['Student Aadhaar'])}
+          ${field('जन्म तिथि',st.DOB)}
+          ${field('लिंग',st.Gender)}
+          ${field('पिता का नाम',st['Father Name (हिंदी / English)'])}
+          ${field('पिता आधार',st['Father Aadhaar'])}
+          ${field('माता का नाम',st['Mother Name (हिंदी / English)'])}
+          ${field('माता आधार',st['Mother Aadhaar'])}
+          ${field('एडमिशन तिथि',st['Date of Admission'])}
+          ${field('मोबाइल',st.Mobile)}
+          ${field('पता',st['Address (English + Hindi)'])}
+        </div>
+      </div>`;
+        }
+
+        function field(lbl, val) {
+            return `<div class="field-box"><strong>${lbl}:</strong> ${val || 'N/A'}</div>`;
+        }
+
+        function renderForms(data) {
+            formsContainer.innerHTML = '';
+            pdfFormsContainer.innerHTML = '';
+            data.forEach((st, i) => {
+                const html = getTemplate(st);
+                const div = document.createElement('div');
+                div.innerHTML = html;
+                formsContainer.appendChild(div);
+
+                const pdfDiv = document.createElement('div');
+                pdfDiv.innerHTML = html;
+                pdfFormsContainer.appendChild(pdfDiv);
+
+                const name = st['Student Name (हिंदी / English)'] || `Form${i+1}`;
+                const btn = document.createElement('button');
+                btn.className = 'download-button w-full mt-3';
+                btn.textContent = `PDF डाउनलोड करें - ${name}`;
+                btn.onclick = () => downloadPdf(pdfDiv, name);
+                div.appendChild(btn);
+            });
+        }
+
+        async function downloadPdf(el, name) {
+            const {
+                jsPDF
+            } = window.jspdf;
+            const doc = new jsPDF('p', 'mm', 'a4');
+            doc.setFont("NotoSansDevanagari", "normal"); // ✅ हिंदी सपोर्ट
+
+            const canvas = await html2canvas(el, {
+                scale: 2
+            });
+            doc.addImage(
+                canvas.toDataURL('image/jpeg', 1.0),
+                'JPEG', 0, 0,
+                210, (canvas.height * 210) / canvas.width
+            );
+            doc.save(`${name}_admission_form.pdf`);
+        }
+
+        downloadAllBtn.onclick = async() => {
+            const {
+                jsPDF
+            } = window.jspdf;
+            const doc = new jsPDF('p', 'mm', 'a4');
+            doc.setFont("NotoSansDevanagari", "normal"); // ✅ हिंदी सपोर्ट
+
+            const all = document.querySelectorAll('#pdfFormsContainer .print-page');
+            if (!all.length) {
+                showMsg('डाउनलोड के लिए कोई फॉर्म नहीं', 'red');
+                return;
+            }
+            for (let i = 0; i < all.length; i++) {
+                const canvas = await html2canvas(all[i], {
+                    scale: 2
+                });
+                if (i > 0) doc.addPage();
+                doc.addImage(canvas.toDataURL('image/jpeg', 1.0), 'JPEG', 0, 0, 210,
+                    (canvas.height * 210) / canvas.width);
+            }
+            doc.save('all_admission_forms.pdf');
+            showMsg('सभी फॉर्म एक साथ डाउनलोड हो गए!', 'green');
+        };
+    </script>
+</body>
+
+</html>
